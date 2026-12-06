@@ -47,7 +47,7 @@ Enter the same secret and the Worker URL in the extension's settings. The extens
 - `/azure/*` and `/health` require `Authorization: Bearer <secret>`. Without the secret nobody can use your Worker as a relay. Comparisons are constant time.
 - The Worker fetches only Google Takeout hosts over HTTPS (see `src/takeout.ts`), follows redirects only to those hosts and drops the cookies when a redirect changes host, forwards only `Range` plus the ticket's cookies upstream, and strips `Set-Cookie` from the response.
 - The Azure relay forwards the query string (which carries the SAS) and only the `x-ms-*`, `content-length` and `content-type` headers, and only to `<account>.blob.core.windows.net`.
-- Nothing sensitive is logged: each request logs its route and status.
+- Nothing sensitive is logged: each request logs its route and status. Log storage is off in `wrangler.jsonc`; `npx wrangler tail` streams those lines live. Treat its output as sensitive, since it also describes each request.
 - The Worker sees your cookies and SAS token in transit, which is why you run it yourself.
 
 ## Protocol
