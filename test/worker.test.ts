@@ -1,7 +1,8 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { version } from "../package.json";
 import worker from "../src/index";
-import { seal, TICKET_TTL_SECONDS } from "../src/ticket";
+import { seal, TICKET_TTL_SECONDS } from "./client";
 import vectors from "./vectors.json";
 
 const SECRET = env.GTR_SECRET;
@@ -70,7 +71,7 @@ describe("/health", () => {
   it("returns the version with a valid bearer", async () => {
     const response = await call("/health", { headers: BEARER });
     expect(response.status).toBe(200);
-    expect(await json(response)).toEqual({ version: "3.0.0" });
+    expect(await json(response)).toEqual({ version });
   });
 
   it.each([
@@ -204,6 +205,36 @@ describe("/t/<ticket>", () => {
     const response = await call(`/t/${await ticketFor(TAKEOUT_URL)}`);
     expect(response.status).toBe(200);
     expect(cookies).toEqual(["SID=abc", null]);
+  });
+
+  it("502s after five redirects", async () => {
+    stubUpstream(() => new Response(null, { status: 302, headers: { location: TAKEOUT_URL } }));
+    const response = await call(`/t/${await ticketFor(TAKEOUT_URL)}`);
+    expect(response.status).toBe(502);
+    expect((await json(response)).error).toBe("upstream_redirect");
+    expect(fetchSpy).toHaveBeenCalledTimes(6);
+  });
+
+  it("resolves a relative Location against the redirecting URL", async () => {
+    fetchSpy.mockImplementationOnce(async () => new Response(null, { status: 302, headers: { location: "/download/storage/v1/b/takeout/o/next.zip" } }));
+    fetchSpy.mockImplementationOnce(async () => new Response("ok"));
+    const response = await call(`/t/${await ticketFor(TAKEOUT_URL)}`);
+    expect(response.status).toBe(200);
+    expect(upstreamCall(1).url).toBe(`${new URL(TAKEOUT_URL).origin}/download/storage/v1/b/takeout/o/next.zip`);
+  });
+
+  it("keeps Range across a redirect", async () => {
+    const ranges: (string | null)[] = [];
+    fetchSpy.mockImplementation(async (_input, init) => {
+      ranges.push(new Headers(init?.headers).get("range"));
+      if (ranges.length > 1) {
+        return new Response("ok", { status: 206 });
+      }
+      return new Response(null, { status: 302, headers: { location: "https://takeout-download.usercontent.google.com/download/x" } });
+    });
+    const response = await call(`/t/${await ticketFor(TAKEOUT_URL)}`, { headers: { Range: "bytes=0-9" } });
+    expect(response.status).toBe(206);
+    expect(ranges).toEqual(["bytes=0-9", "bytes=0-9"]);
   });
 
   it("502s when the upstream fetch throws", async () => {
