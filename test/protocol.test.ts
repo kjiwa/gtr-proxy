@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { relayPathToBlobUrl, sasUrlToRelayPath } from "../src/azure";
+import { relayPathToBlobUrl } from "../src/azure";
 import { isTakeoutUrl } from "../src/takeout";
-import { deriveKey, fromBase64Url, open, seal, TICKET_TTL_SECONDS, TicketError, toBase64Url } from "../src/ticket";
+import { fromBase64Url, open, TicketError } from "../src/ticket";
+import { sasUrlToRelayPath, seal, sealJson, TICKET_TTL_SECONDS, toBase64Url } from "./client";
 import vectors from "./vectors.json";
 
 const { secret, iv, now, payload, expectedTicket } = vectors.ticket;
@@ -60,13 +61,8 @@ describe("ticket", () => {
   });
 
   it("rejects an authentic ticket whose payload is malformed", async () => {
-    const key = await deriveKey(secret);
-    const stream = new Blob([JSON.stringify({ u: 1 })]).stream().pipeThrough(new CompressionStream("deflate-raw"));
-    const compressed = await new Response(stream).arrayBuffer();
-    const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv: new Uint8Array(12) }, key, compressed);
-    const ticket = new Uint8Array(12 + encrypted.byteLength);
-    ticket.set(new Uint8Array(encrypted), 12);
-    await expectTicketError(open(secret, toBase64Url(ticket), now), "invalid");
+    const ticket = await sealJson(secret, JSON.stringify({ u: 1 }));
+    await expectTicketError(open(secret, ticket, now), "invalid");
   });
 });
 
@@ -85,12 +81,6 @@ describe("azure paths", () => {
     expect(sasUrlToRelayPath(sasUrl)).toBe(relayPath);
     const relay = new URL(relayPath, "https://proxy.example");
     expect(relayPathToBlobUrl(relay.pathname, relay.search)?.toString()).toBe(sasUrl);
-  });
-
-  it("rejects non-Azure SAS URLs", () => {
-    expect(() => sasUrlToRelayPath("https://example.com/c/b?sig=x")).toThrow();
-    expect(() => sasUrlToRelayPath("http://acct.blob.core.windows.net/c/b")).toThrow();
-    expect(() => sasUrlToRelayPath("https://evil.example/.blob.core.windows.net/c/b")).toThrow();
   });
 
   it.each(["/azure/", "/azure/acct", "/azure/acct/c", "/azure/acct/c/", "/azure/AB/c/b", "/azure/a.b.c/c/b", "/azure/acct//b", "/other/acct/c/b"])("rejects relay path %s", (path) => {

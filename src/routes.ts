@@ -1,9 +1,9 @@
+import { version } from "../package.json";
 import { relayPathToBlobUrl } from "./azure";
 import { errorResponse, filterHeaders } from "./http";
 import { isTakeoutUrl } from "./takeout";
 import { open, TicketError, type TicketPayload } from "./ticket";
 
-export const VERSION = "3.0.0";
 export const TICKET_PREFIX = "/t/";
 
 const MAX_TAKEOUT_REDIRECTS = 5;
@@ -11,7 +11,7 @@ const TAKEOUT_RESPONSE_HEADERS = new Set(["content-type", "content-length", "con
 const AZURE_RESPONSE_HEADERS = new Set(["content-type", "content-length", "content-range", "content-encoding", "content-md5", "content-language", "etag", "last-modified", "date"]);
 
 export function health(): Response {
-  return Response.json({ version: VERSION });
+  return Response.json({ version });
 }
 
 function takeoutRequestHeaders(request: Request, payload: TicketPayload): Headers {
@@ -25,7 +25,7 @@ function takeoutRequestHeaders(request: Request, payload: TicketPayload): Header
 
 function redirectTarget(response: Response, from: string): string | null {
   const location = response.headers.get("location");
-  if (response.status < 300 || response.status >= 400 || !location) {
+  if (!location) {
     return null;
   }
   try {
@@ -39,6 +39,7 @@ function redirectTarget(response: Response, from: string): string | null {
 async function fetchTakeout(url: string, headers: Headers): Promise<Response | null> {
   let target = url;
   for (let hops = 0; hops <= MAX_TAKEOUT_REDIRECTS; hops++) {
+    // HEAD is fetched as GET too: Takeout can omit content-length on a HEAD response.
     const response = await fetch(target, { method: "GET", headers, redirect: "manual" });
     if (response.status < 300 || response.status >= 400) {
       return response;
