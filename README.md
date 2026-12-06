@@ -61,6 +61,10 @@ Enter the same secret and the Worker URL in the extension's settings. The extens
 Errors from the Worker are JSON: `{"error":"<code>","message":"<text>"}`. Other upstream responses keep their status.
 
 - 400 `invalid_path`: the relay path does not name a valid account, a container and a blob.
+- 401 `unauthorized`: the bearer token is missing or wrong.
+- 403 `invalid_ticket`, `forbidden_url`: the ticket does not verify, or does not point at a Takeout download.
+- 404 `not_found`, 405 `method_not_allowed`: no such route, or the wrong method for it.
+- 410 `ticket_expired`: the ticket has expired.
 - 502 `upstream_unreachable`: Takeout or Azure could not be reached.
 - 502 `upstream_redirect`: Takeout redirected to a disallowed or missing location, or more than 5 times.
 - 503 `not_configured`: `GTR_SECRET` is unset. Every route answers this.
